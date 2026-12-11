@@ -1,0 +1,17 @@
+# Secrets
+.env
+.env.*
+!.env.example
+
+# Dependencies and build output
+**/node_modules/
+**/.next/
+**/out/
+**/build/
+**/dist/
+
+# Local uploads and runtime files
+tv-backend/uploads/
+**/uploads/
+**/*.log
+.DS_Store
