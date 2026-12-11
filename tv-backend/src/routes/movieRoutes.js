@@ -1,28 +1,19 @@
 import express from "express";
 import sql from "../config/database.js";
 import multer from "multer";
-import path from "path";
-import fs from "fs";
 import crypto from "crypto";
 
 const router = express.Router();
-const uploadDir = path.resolve(process.cwd(), "uploads");
-fs.mkdirSync(uploadDir, { recursive: true });
 
-const storage = multer.diskStorage({
-  destination: (_req, _file, cb) => cb(null, uploadDir),
-  filename: (_req, file, cb) => {
-    const ext = path.extname(file.originalname).toLowerCase();
-    cb(null, `${crypto.randomUUID()}${ext}`);
-  },
-});
-
+// Vercel serverless filesystem is read-only. Keep uploads in memory and
+// store the image as a data URL in the existing movies.image text column.
 const upload = multer({
-  storage,
+  storage: multer.memoryStorage(),
   limits: { fileSize: 5 * 1024 * 1024 },
   fileFilter: (_req, file, cb) => {
     const allowed = ["image/jpeg", "image/png", "image/webp"];
-    cb(allowed.includes(file.mimetype) ? null : new Error("Only JPG, PNG, and WEBP images are allowed."), allowed.includes(file.mimetype));
+    const valid = allowed.includes(file.mimetype);
+    cb(valid ? null : new Error("Only JPG, PNG, and WEBP images are allowed."), valid);
   },
 });
 
@@ -39,8 +30,11 @@ function getYouTubeId(value = "") {
   }
 }
 
-function publicImageUrl(req, filename) {
-  return `${req.protocol}://${req.get("host")}/uploads/${filename}`;
+function getPoster(req, image = "") {
+  if (req.file?.buffer) {
+    return `data:${req.file.mimetype};base64,${req.file.buffer.toString("base64")}`;
+  }
+  return (image || "").trim();
 }
 
 // GET all movies
@@ -73,7 +67,8 @@ router.post("/", upload.single("poster"), async (req, res) => {
     if (!title?.trim() || !year || !genre?.trim() || !type?.trim()) {
       return res.status(400).json({ success: false, message: "Title, year, genre and type are required." });
     }
-    const poster = req.file ? publicImageUrl(req, req.file.filename) : (image || "").trim();
+
+    const poster = getPoster(req, image);
     if (!poster) return res.status(400).json({ success: false, message: "Upload a poster or provide a poster URL." });
 
     const id = crypto.randomUUID();
@@ -84,7 +79,6 @@ router.post("/", upload.single("poster"), async (req, res) => {
     `;
     res.status(201).json({ success: true, message: "Movie added.", movie: rows[0] });
   } catch (error) {
-    if (req.file) fs.unlink(req.file.path, () => {});
     console.error("CREATE movie:", error);
     res.status(500).json({ success: false, message: error.message || "Failed to add movie." });
   }
@@ -94,7 +88,7 @@ router.post("/", upload.single("poster"), async (req, res) => {
 router.put("/:id", upload.single("poster"), async (req, res) => {
   try {
     const { title, year, genre, rating, type, image, backdrop, description, trailer, trailer_id, watch_url } = req.body;
-    const poster = req.file ? publicImageUrl(req, req.file.filename) : image;
+    const poster = req.file ? getPoster(req, image) : image;
     const rows = await sql`
       UPDATE movies SET
         title = COALESCE(${title || null}, title),
@@ -105,7 +99,7 @@ router.put("/:id", upload.single("poster"), async (req, res) => {
         image = COALESCE(${poster || null}, image),
         backdrop = COALESCE(${backdrop || null}, backdrop),
         description = COALESCE(${description ?? null}, description),
-        trailer_id = COALESCE(${trailer || trailer_id || null}, trailer_id),
+        trailer_id = COALESCE(${getYouTubeId(trailer || trailer_id || "")}, trailer_id),
         watch_url = COALESCE(${watch_url || null}, watch_url)
       WHERE id = ${req.params.id}
       RETURNING *
