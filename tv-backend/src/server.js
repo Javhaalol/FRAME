@@ -18,7 +18,27 @@ try {
 
 const app = express();
 
-app.use(cors({ origin: process.env.FRONTEND_URL || "http://localhost:3000", credentials: true }));
+// FRONTEND_URLS supports multiple comma-separated production/preview origins.
+// Keep FRONTEND_URL for compatibility with the existing deployment configuration.
+const allowedOrigins = [
+  process.env.FRONTEND_URL,
+  ...(process.env.FRONTEND_URLS || "").split(","),
+  "http://localhost:3000",
+]
+  .filter(Boolean)
+  .map((origin) => origin.trim().replace(/\/$/, ""));
+
+app.use(cors({
+  origin(origin, callback) {
+    // Allow server-to-server requests and local health checks without an Origin header.
+    if (!origin || allowedOrigins.includes(origin.replace(/\/$/, ""))) {
+      return callback(null, true);
+    }
+    return callback(new Error(`CORS blocked origin: ${origin}`));
+  },
+  credentials: true,
+}));
+
 app.use(express.json({ limit: "2mb" }));
 app.use("/uploads", express.static(path.resolve(process.cwd(), "uploads")));
 
