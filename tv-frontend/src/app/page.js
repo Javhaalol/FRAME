@@ -6,6 +6,7 @@ import Header from "./components/Header";
 import Sidebar from "./components/Sidebar";
 import MovieGrid from "./components/MovieGrid";
 import useMovieLists from "./lib/useMovieLists";
+import { API_URL } from "./lib/api";
 
 export default function HomePage() {
   const [movies, setMovies] = useState([]);
@@ -32,7 +33,7 @@ export default function HomePage() {
         setError("");
 
         const response = await fetch(
-          "http://localhost:3001/api/movies",
+          `${API_URL}/api/movies`,
           {
             cache: "no-store",
             signal: controller.signal,
