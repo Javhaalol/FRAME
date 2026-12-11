@@ -9,6 +9,8 @@ import tvmazeRoutes from "./routes/tvmazeRoutes.js";
 
 dotenv.config();
 
+const app = express();
+
 // Keep the TVmaze match with each series so episode data stays linked to the right show.
 try {
   await sql`ALTER TABLE movies ADD COLUMN IF NOT EXISTS tvmaze_id INTEGER`;
@@ -16,10 +18,6 @@ try {
   console.error("TVmaze column migration:", error);
 }
 
-const app = express();
-
-// FRONTEND_URLS supports multiple comma-separated production/preview origins.
-// Keep FRONTEND_URL for compatibility with the existing deployment configuration.
 const allowedOrigins = [
   process.env.FRONTEND_URL,
   ...(process.env.FRONTEND_URLS || "").split(","),
@@ -30,7 +28,6 @@ const allowedOrigins = [
 
 app.use(cors({
   origin(origin, callback) {
-    // Allow server-to-server requests and local health checks without an Origin header.
     if (!origin || allowedOrigins.includes(origin.replace(/\/$/, ""))) {
       return callback(null, true);
     }
@@ -69,10 +66,17 @@ app.use((error, _req, res, _next) => {
 });
 
 const PORT = process.env.PORT || 3001;
-app.listen(PORT, () => {
-  console.log("--------------------------------");
-  console.log("FRAME BACKEND");
-  console.log(`Server: http://localhost:${PORT}`);
-  console.log(`Health: http://localhost:${PORT}/api/health`);
-  console.log("--------------------------------");
-});
+
+// Vercel invokes the exported Express app as a serverless function.
+// Locally, keep the normal Express listener.
+if (!process.env.VERCEL) {
+  app.listen(PORT, () => {
+    console.log("--------------------------------");
+    console.log("FRAME BACKEND");
+    console.log(`Server: http://localhost:${PORT}`);
+    console.log(`Health: http://localhost:${PORT}/api/health`);
+    console.log("--------------------------------");
+  });
+}
+
+export default app;
